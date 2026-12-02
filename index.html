@@ -5267,6 +5267,22 @@
         </div>
       </section>
       <section id="performances" class="page">
+        <div class="stats-grid distance-summary-grid" aria-label="Kilométrage">
+          <article class="stat-card distance-summary-card"><small>Kilomètres cumulés</small><strong
+              id="stats-total-distance">—</strong></article>
+          <article class="stat-card distance-summary-card"><small>Depuis le plan</small><strong
+              id="stats-plan-distance">—</strong></article>
+          <article class="stat-card distance-summary-card month-distance-card"><small id="stats-month-label">Ce mois-ci</small><strong
+              id="stats-month-distance">—</strong><button id="stats-month-previous" class="stats-month-nav stats-month-previous" type="button"
+              aria-label="Afficher le mois précédent"></button><button id="stats-month-next" class="stats-month-nav stats-month-next" type="button"
+              aria-label="Afficher le mois suivant"></button></article>
+        </div>
+        <article class="panel">
+          <h2>Évolution de la FC moyenne</h2>
+          <div id="hr-type-chart" class="hr-type-chart">
+            <div class="chart-empty">Importe des activités avec des données de FC à partir du 19/10/2026.</div>
+          </div>
+        </article>
         <div class="stats-grid">
           <article class="stat-card"><small>Meilleur 5 km</small><strong id="pr-5k-display">—</strong><span
               id="pr-5k-meta" class="record-meta">Date et allure —</span></article>
@@ -5289,12 +5305,6 @@
             <div class="progress-track">
               <div id="predict-target-bar" class="progress-fill" style="width:0%"></div>
             </div>
-          </div>
-        </article>
-        <article class="panel">
-          <h2>Évolution de la FC moyenne</h2>
-          <div id="hr-type-chart" class="hr-type-chart">
-            <div class="chart-empty">Importe des activités avec des données de FC à partir du 19/10/2026.</div>
           </div>
         </article>
       </section>
@@ -6199,6 +6209,44 @@
         countdown.setAttribute("aria-label", `Départ dans ${days} jours, ${hours} heures, ${minutes} minutes et ${seconds} secondes`);
       }
 
+      let statsMonthOffset = 0;
+      function renderDistanceSummary() {
+        const now = new Date();
+        const displayedMonth = new Date(now.getFullYear(), now.getMonth() + statsMonthOffset, 1);
+        const monthStart = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth(), 1);
+        const nextMonthStart = new Date(displayedMonth.getFullYear(), displayedMonth.getMonth() + 1, 1);
+        const planStart = new Date(calendarStart);
+        planStart.setHours(0, 0, 0, 0);
+        let totalKm = 0, planKm = 0, monthKm = 0;
+
+        activities.forEach(activity => {
+          const distance = Number(activity.distance_km);
+          if (!Number.isFinite(distance) || distance <= 0) return;
+          totalKm += distance;
+          const date = new Date(activity.start_date);
+          if (Number.isNaN(date.getTime())) return;
+          if (date >= planStart) planKm += distance;
+          if (date >= monthStart && date < nextMonthStart) monthKm += distance;
+        });
+
+        const formatKm = distance => `${distance.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} km`;
+        $("#stats-total-distance").textContent = formatKm(totalKm);
+        $("#stats-plan-distance").textContent = formatKm(planKm);
+        $("#stats-month-distance").textContent = formatKm(monthKm);
+        $("#stats-month-label").textContent = statsMonthOffset === 0
+          ? "Ce mois-ci"
+          : displayedMonth.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      }
+
+      $("#stats-month-previous")?.addEventListener("click", () => {
+        statsMonthOffset--;
+        renderDistanceSummary();
+      });
+      $("#stats-month-next")?.addEventListener("click", () => {
+        statsMonthOffset++;
+        renderDistanceSummary();
+      });
+
       function render() {
         updateGoalTimeDisplays();
         const sorted = [...activities].sort((a, b) => new Date(b.start_date) - new Date(a.start_date));
@@ -6235,6 +6283,7 @@
         const best5 = manualRecords.fiveKm == null ? detected5 : { seconds: manualRecords.fiveKm, date: null, pace: pace(5, manualRecords.fiveKm / 60), manual: true };
         const best10 = manualRecords.tenKm == null ? detected10 : { seconds: manualRecords.tenKm, date: null, pace: pace(10, manualRecords.tenKm / 60), manual: true };
         renderRacePredictor(best5, best10);
+        renderDistanceSummary();
         $("#pr-5k-display").textContent = best5 == null ? "—" : formatRaceTime(best5.seconds);
         $("#pr-10k-display").textContent = best10 == null ? "—" : formatRaceTime(best10.seconds);
         $("#pr-5k-meta").textContent = best5 ? `${best5.manual ? "Record manuel" : dateFmt(best5.date)} · ${best5.pace}/km` : "Date et allure —";
@@ -9607,6 +9656,65 @@
     min-height: 0;
     padding: 10px 12px;
     gap: 2px;
+  }
+
+  #performances>.distance-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  #performances>.distance-summary-grid>.distance-summary-card {
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 88px;
+    padding: 10px 6px;
+    text-align: center;
+  }
+
+  #performances .distance-summary-card small {
+    font-size: 10px;
+    line-height: 1.25;
+  }
+
+  #performances .distance-summary-card strong {
+    font-size: clamp(17px, 5vw, 27px);
+    letter-spacing: -.07em;
+    white-space: nowrap;
+  }
+
+  #performances .month-distance-card {
+    position: relative;
+  }
+
+  #performances .stats-month-nav {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    margin: 0;
+    padding: 0;
+    appearance: none;
+    -webkit-appearance: none;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    cursor: pointer;
+  }
+
+  #performances .stats-month-previous {
+    left: 0;
+  }
+
+  #performances .stats-month-next {
+    right: 0;
+  }
+
+  #performances .stats-month-nav:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -3px;
   }
 
   #performances .record-meta {
